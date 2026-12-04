@@ -1,0 +1,8 @@
+import LeanVerify.Refinement
+namespace LeanVerify
+#print axioms solana_ai_fail_closed_no_signature
+#print axioms solana_empty_ix_rejected
+#print axioms solana_unknown_tag_rejected
+#print axioms solana_mint_amount_exact
+#print axioms solana_pqc_verify_soundness
+end LeanVerify

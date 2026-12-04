@@ -1,12 +1,11 @@
 namespace LeanVerify
+def saicDecimals : Nat := 9
+def saicMintBaseUnits : Nat := 100 * (10 ^ saicDecimals)
 
-structure Wallet where
-  balance : Nat
+inductive SolanaProgramOutcome where
+  | createdMint
+  | mintedToAgent (amount : Nat)
+  | invalidInstructionData
+  | invalidInstruction
   deriving Repr, DecidableEq
-
-structure ProtocolState where
-  totalSupply : Nat
-  vaultBalance : Nat
-  deriving Repr, DecidableEq
-
 end LeanVerify
