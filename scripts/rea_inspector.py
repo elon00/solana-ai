@@ -35,7 +35,8 @@ def should_skip(path: Path) -> bool:
 
 
 def strip_lean_comments_and_strings(text: str) -> str:
-    """Remove Lean line comments (--), nested block comments (/- -/), and string literals."""
+    """Remove Lean line comments (--), nested block comments (/- -/), char literals, and string literals
+    while preserving token boundaries (spaces) and line numbers (newlines)."""
     out: list[str] = []
     i, n = 0, len(text)
     block_depth = 0
@@ -47,6 +48,8 @@ def strip_lean_comments_and_strings(text: str) -> str:
             elif text[i : i + 2] == "-/":
                 block_depth -= 1
                 i += 2
+                if block_depth == 0:
+                    out.append(" ")
             else:
                 if text[i] == "\n":
                     out.append("\n")
@@ -57,12 +60,26 @@ def strip_lean_comments_and_strings(text: str) -> str:
         elif text[i : i + 2] == "--":
             while i < n and text[i] != "\n":
                 i += 1
+            out.append(" ")
+        elif text[i] == "'" and i + 2 < n:
+            # Handle Lean character literals (including '"' and escaped chars like '\'')
+            if text[i + 1] == "\\" and i + 3 < n and text[i + 3] == "'":
+                out.append("''")
+                i += 4
+            elif text[i + 2] == "'" and text[i + 1] != "\n":
+                out.append("''")
+                i += 3
+            else:
+                out.append(text[i])
+                i += 1
         elif text[i] == '"':
             i += 1
             while i < n and text[i] != '"':
                 if text[i] == "\\" and i + 1 < n:
                     i += 2
                 else:
+                    if text[i] == "\n":
+                        out.append("\n")
                     i += 1
             i += 1
             out.append('""')
@@ -132,7 +149,7 @@ def inspect() -> int:
 
         if p.suffix.lower() == ".py":
             try:
-                ast.parse(text, filename=rel)
+                compile(text, rel, "exec")
             except (SyntaxError, ValueError) as exc:
                 detail = f"line {exc.lineno}: {exc.msg}" if isinstance(exc, SyntaxError) else str(exc)
                 errors.append({"file": rel, "kind": "python_syntax", "detail": detail})
