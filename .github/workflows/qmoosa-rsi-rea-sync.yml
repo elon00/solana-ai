@@ -13,6 +13,7 @@ jobs:
       - name: Run REA v2 static & hygiene inspector
         run: python3 scripts/rea_inspector.py
       - name: Run RSI v2 delta & gate evaluator
+        if: always()
         run: python3 scripts/rsi_engine.py
       - name: Upload REA/RSI diagnostic artifacts
         if: always()
