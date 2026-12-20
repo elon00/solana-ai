@@ -34,11 +34,50 @@ def should_skip(path: Path) -> bool:
     return any(part in EXCLUDE_DIRS for part in path.relative_to(ROOT).parts)
 
 
+def strip_lean_comments_and_strings(text: str) -> str:
+    """Remove Lean line comments (--), nested block comments (/- -/), and string literals."""
+    out: list[str] = []
+    i, n = 0, len(text)
+    block_depth = 0
+    while i < n:
+        if block_depth > 0:
+            if text[i : i + 2] == "/-":
+                block_depth += 1
+                i += 2
+            elif text[i : i + 2] == "-/":
+                block_depth -= 1
+                i += 2
+            else:
+                if text[i] == "\n":
+                    out.append("\n")
+                i += 1
+        elif text[i : i + 2] == "/-":
+            block_depth = 1
+            i += 2
+        elif text[i : i + 2] == "--":
+            while i < n and text[i] != "\n":
+                i += 1
+        elif text[i] == '"':
+            i += 1
+            while i < n and text[i] != '"':
+                if text[i] == "\\" and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+            i += 1
+            out.append('""')
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
+
+
 def inspect() -> int:
     errors: list[dict[str, str]] = []
     warnings: list[dict[str, str]] = []
     ext_counts: Counter[str] = Counter()
     all_sources: list[Path] = []
+    digest_files: list[Path] = []
     lean_sorry = 0
     lean_axioms = 0
     lean_toolchains: dict[str, str] = {}
@@ -47,6 +86,7 @@ def inspect() -> int:
         if not p.is_file() or should_skip(p):
             continue
         rel = p.relative_to(ROOT).as_posix()
+        digest_files.append(p)
 
         # Check lean-toolchain files
         if p.name == "lean-toolchain":
@@ -93,12 +133,14 @@ def inspect() -> int:
         if p.suffix.lower() == ".py":
             try:
                 ast.parse(text, filename=rel)
-            except SyntaxError as exc:
-                errors.append({"file": rel, "kind": "python_syntax", "detail": f"line {exc.lineno}: {exc.msg}"})
+            except (SyntaxError, ValueError) as exc:
+                detail = f"line {exc.lineno}: {exc.msg}" if isinstance(exc, SyntaxError) else str(exc)
+                errors.append({"file": rel, "kind": "python_syntax", "detail": detail})
 
         if p.suffix.lower() == ".lean":
-            s_hits = len(SORRY_RE.findall(text))
-            a_hits = len(AXIOM_RE.findall(text))
+            stripped = strip_lean_comments_and_strings(text)
+            s_hits = len(SORRY_RE.findall(stripped))
+            a_hits = len(AXIOM_RE.findall(stripped))
             lean_sorry += s_hits
             lean_axioms += a_hits
             if s_hits > 0:
@@ -122,9 +164,9 @@ def inspect() -> int:
         except Exception:
             pass
 
-    # Deterministic digest over ALL source file paths + contents
+    # Deterministic digest over ALL inspected repository files (source + configs + docs + workflows)
     sha = hashlib.sha256()
-    for f in all_sources:
+    for f in digest_files:
         rel = f.relative_to(ROOT).as_posix()
         sha.update(rel.encode("utf-8"))
         sha.update(b"\0")
